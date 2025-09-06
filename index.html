@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Algoritmo de la Panadería de Lamport — Visualización</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121826; --muted:#6b7280; --fg:#e5e7eb; --accent:#7c3aed;
+    --ok:#10b981; --warn:#f59e0b; --danger:#ef4444; --info:#38bdf8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%, #1f2937 0%, #0b0f14 60%);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:var(--fg)}
+  header{padding:24px 20px 12px;border-bottom:1px solid #1f2430;background:linear-gradient(180deg,#0f1522,#0b0f14)}
+  h1{margin:0;font-weight:700;letter-spacing:.3px}
+  header p{margin:6px 0 0;color:var(--muted)}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px}
+  .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}
+  .controls .group{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid #1e2433;border-radius:14px;padding:10px 12px}
+  button{appearance:none;border:1px solid #262e40;background:#171d2b;color:var(--fg);padding:9px 14px;border-radius:12px;cursor:pointer;font-weight:600}
+  button.primary{background:linear-gradient(180deg,#7c3aed,#5b21b6);border-color:#4c1d95}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  input[type="range"]{accent-color:var(--accent)}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;color:#a3a9b6}
+  .legend .tag{display:inline-flex;gap:6px;align-items:center}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .dot.idle{background:#334155}
+  .dot.choosing{background:var(--info)}
+  .dot.waiting{background:var(--warn)}
+  .dot.sc{background:var(--ok)}
+
+  .layout{display:grid;grid-template-columns:380px 1fr;gap:18px}
+  @media (max-width:950px){.layout{grid-template-columns:1fr}}
+
+  .panel{background:var(--panel);border:1px solid #1e2433;border-radius:16px;overflow:hidden}
+  .panel h2{margin:0;padding:14px 16px;border-bottom:1px solid #1e2433;font-size:15px;color:#cbd5e1;background:#0f1522}
+
+  /* Cola visual */
+  .queue{padding:10px 10px 16px;display:flex;flex-direction:column;gap:10px}
+  .proc{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid #222a3d;border-radius:12px;background:#0f1522}
+  .proc .badge{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-weight:800;background:#1f2840;color:#cbd5e1}
+  .proc .meta{flex:1}
+  .proc .meta .title{font-weight:700}
+  .proc .meta .sub{color:#94a3b8;font-size:12px}
+  .proc .state{padding:4px 8px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid #26304a}
+  .state.idle{color:#cbd5e1;background:#111827}
+  .state.choosing{color:#022c22;background:#99f6e4}
+  .state.waiting{color:#78350f;background:#fef3c7}
+  .state.sc{color:#052e16;background:#bbf7d0}
+
+  /* Sección crítica */
+  .sc-area{padding:16px;display:grid;gap:14px}
+  .cs-box{border:2px dashed #334155;border-radius:16px;min-height:140px;display:grid;place-items:center;background:repeating-linear-gradient(145deg,#0e1422,#0e1422 8px,#111827 8px,#111827 16px)}
+  .cs-box .inside{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .cs-box .inside .pill{padding:6px 10px;border-radius:999px;background:#0ea5e9;color:white;font-weight:700;border:1px solid #0b74a5}
+  .log{padding:10px 14px;height:220px;overflow:auto;background:#0b0f14;border-top:1px solid #1e2433;font-family:ui-monospace, SFMono-Regular, Menlo, monospace;color:#c7d2fe}
+  .muted{color:#94a3b8}
+
+  .hint{color:#9aa3b2;margin-top:6px;font-size:12px}
+</style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Panadería de Lamport — Visualización interactiva (Grupo #3)</h1>
+      <p>Observa cómo los procesos toman tickets y entran a la <strong>Sección Crítica</strong> por orden lexicográfico <code>(ticket, id)</code>.</p>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="controls">
+      <div class="group">
+        <button id="play" class="primary">▶ Iniciar</button>
+        <button id="pause">⏸ Pausar</button>
+        <button id="step">⏭ Paso</button>
+        <button id="reset">↺ Reiniciar</button>
+      </div>
+      <div class="group">
+        <label>Procesos: <strong id="nLabel">5</strong></label>
+        <input id="nRange" type="range" min="2" max="12" value="5" />
+      </div>
+      <div class="group">
+        <label>Velocidad: <strong id="spdLabel">1x</strong></label>
+        <input id="spdRange" type="range" min="0" max="4" value="2" />
+      </div>
+      <div class="legend">
+        <span class="tag"><span class="dot idle"></span> Idle</span>
+        <span class="tag"><span class="dot choosing"></span> Choosing</span>
+        <span class="tag"><span class="dot waiting"></span> Waiting</span>
+        <span class="tag"><span class="dot sc"></span> In SC</span>
+      </div>
+    </div>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>Cola y estados</h2>
+        <div id="queue" class="queue"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Sección Crítica</h2>
+        <div class="sc-area">
+          <div class="cs-box">
+            <div class="inside" id="csInside">
+              <div class="pill muted">Libre</div>
+              <div class="muted">Nadie en SC</div>
+            </div>
+          </div>
+          <div class="hint">Regla: para entrar, i debe esperar a que todo j termine de elegir y se cumpla: <code>number[j] = 0</code> o <code>(number[j], j) &gt; (number[i], i)</code>.</div>
+        </div>
+        <div class="log" id="log"></div>
+      </section>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // ---------- Modelo de datos ----------
+  const State = { IDLE:'idle', CHOOSING:'choosing', WAITING:'waiting', SC:'sc' };
+
+  function createModel(n){
+    return {
+      n,
+      choosing: Array(n).fill(false),
+      number:   Array(n).fill(0),
+      state:    Array(n).fill(State.IDLE),
+      want:     Array(n).fill(false), // si el proceso quiere entrar
+      inCS:     -1,                   // id dentro de SC o -1
+      csTimer:  0,                    // ticks restantes en SC
+      tick:     0
+    };
+  }
+
+  // parámetros de simulación
+  const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
+  let interval = null;
+  let tickMs = 300; // base, se ajusta por velocidad
+  let model = createModel(5);
+  let playing = false;
+
+  // ---------- Lógica del algoritmo (simulada paso a paso) ----------
+  function maxTicket(){
+    return model.number.reduce((m,v)=>Math.max(m,v), 0);
+  }
+
+  function canEnter(i){
+    for (let j = 0; j < model.n; j++){
+      if (j === i) continue;
+      if (model.choosing[j]) return false; // esperar a que j termine
+      if (model.number[j] !== 0){
+        const left  = [model.number[i], i];
+        const right = [model.number[j], j];
+        const rightIsSmaller = (right[0] < left[0]) || (right[0] === left[0] && right[1] < left[1]);
+        if (rightIsSmaller) return false;
+      }
+    }
+    return true;
+  }
+
+  // Cada proceso es una pequeña máquina de estados
+  function stepProcess(i){
+    const s = model.state[i];
+
+    // Si alguien ya está en SC (inCS>=0) y no soy yo, igual puedo estar Waiting
+    switch(s){
+      case State.IDLE: {
+        // Probabilidad de pedir SC cuando está idle
+        if (!model.want[i] && Math.random() < 0.07){ model.want[i] = true; }
+        if (model.want[i]){
+          model.choosing[i] = true; model.state[i] = State.CHOOSING; log(`P${i} inicia elección de ticket`);
+        }
+        break;
+      }
+      case State.CHOOSING: {
+        // Toma ticket = 1 + max(number)
+        model.number[i] = 1 + maxTicket();
+        model.choosing[i] = false; model.state[i] = State.WAITING;
+        log(`P${i} obtuvo ticket ${model.number[i]}`);
+        break;
+      }
+      case State.WAITING: {
+        if (model.inCS === -1 && canEnter(i)){
+          // entra a SC
+          model.state[i] = State.SC; model.inCS = i; model.csTimer = 2 + Math.floor(Math.random()*4);
+          log(`P${i} ENTRA a SC con ticket ${model.number[i]}`);
+        }
+        break;
+      }
+      case State.SC: {
+        // lo administra el tick global
+        break;
+      }
+    }
+  }
+
+  function stepCS(){
+    if (model.inCS === -1) return;
+    model.csTimer -= 1;
+    if (model.csTimer <= 0){
+      const i = model.inCS;
+      log(`P${i} SALE de SC`);
+      model.number[i] = 0; // unlock
+      model.state[i] = State.IDLE;
+      model.want[i] = false;
+      model.inCS = -1;
+    }
+  }
+
+  function stepAll(){
+    model.tick++;
+    // Permite que varios progresen, orden aleatorio para simular concurrencia
+    const order = [...Array(model.n).keys()].sort(()=>Math.random()-0.5);
+    for (const i of order) stepProcess(i);
+    stepCS();
+    render();
+  }
+
+  // ---------- UI ----------
+  const queueEl = document.querySelector('#queue');
+  const logEl   = document.querySelector('#log');
+  const csIn    = document.querySelector('#csInside');
+  const nRange  = document.querySelector('#nRange');
+  const nLabel  = document.querySelector('#nLabel');
+  const spdRange= document.querySelector('#spdRange');
+  const spdLabel= document.querySelector('#spdLabel');
+  const btnPlay = document.querySelector('#play');
+  const btnPause= document.querySelector('#pause');
+  const btnStep = document.querySelector('#step');
+  const btnReset= document.querySelector('#reset');
+
+  function log(t){
+    const line = `[t=${String(model.tick).padStart(3,'0')}] ${t}`;
+    logEl.textContent += (logEl.textContent ? "\n" : "") + line;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function render(){
+    // Lista ordenada por prioridad (number, id)—los que number=0 van al final
+    const idxs = [...Array(model.n).keys()].sort((a,b)=>{
+      const A=[model.number[a]||Infinity,a];
+      const B=[model.number[b]||Infinity,b];
+      if (A[0]!==B[0]) return A[0]-B[0];
+      return A[1]-B[1];
+    });
+
+    queueEl.innerHTML = '';
+    for (const i of idxs){
+      const row = document.createElement('div'); row.className='proc';
+      const badge = document.createElement('div'); badge.className='badge'; badge.textContent=i;
+      const meta = document.createElement('div'); meta.className='meta';
+      const title = document.createElement('div'); title.className='title'; title.textContent = `Proceso P${i}`;
+      const sub = document.createElement('div'); sub.className='sub'; sub.innerHTML = `ticket: <b>${model.number[i]}</b> · choosing: <b>${model.choosing[i]?'true':'false'}</b>`;
+      meta.appendChild(title); meta.appendChild(sub);
+
+      const state = document.createElement('div'); state.className = `state ${model.state[i]}`;
+      state.textContent = model.state[i].toUpperCase();
+
+      row.appendChild(badge); row.appendChild(meta); row.appendChild(state);
+      queueEl.appendChild(row);
+    }
+
+    // SC box
+    if (model.inCS === -1){
+      csIn.innerHTML = `<div class="pill muted">Libre</div><div class="muted">Nadie en SC</div>`;
+    } else {
+      const i = model.inCS;
+      csIn.innerHTML = `<div class="pill">En SC: P${i}</div><div>Ticket ${model.number[i]} · ticks restantes: ${model.csTimer}</div>`;
+    }
+  }
+
+  function start(){
+    if (playing) return; playing = true;
+    const spd = SPEEDS[+spdRange.value];
+    clearInterval(interval);
+    interval = setInterval(stepAll, tickMs / spd);
+  }
+  function pause(){ playing=false; clearInterval(interval); }
+  function step(){ pause(); stepAll(); }
+  function reset(n){
+    pause(); model = createModel(n ?? model.n); logEl.textContent=''; render();
+  }
+
+  // ---------- Eventos ----------
+  btnPlay.addEventListener('click', start);
+  btnPause.addEventListener('click', pause);
+  btnStep.addEventListener('click', step);
+  btnReset.addEventListener('click', ()=> reset());
+
+  nRange.addEventListener('input', e=>{ nLabel.textContent=e.target.value; });
+  nRange.addEventListener('change', e=>{ reset(+e.target.value); });
+
+  spdRange.addEventListener('input', e=>{ spdLabel.textContent = `${SPEEDS[+e.target.value]}x`; if (playing) start(); });
+
+  // init
+  render();
+})();
+</script>
+</body>
+</html>
